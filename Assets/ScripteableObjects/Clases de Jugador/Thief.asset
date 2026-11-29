@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33850f006e3908c42adb125f7f96120e, type: 3}
+  m_Name: Thief
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerArchetype
+  archetypeId: thief
+  archetypeName: "LADR\xD3N"
+  description: 
+  rarity: 1
+  rubyPrice: 10
+  unlockedByDefault: 0
+  classNameColor: {r: 0.514151, g: 1, b: 0.9562061, a: 1}
+  classIcon: {fileID: 0}
+  moveSpeed: 8
+  acceleration: 20
+  deceleration: 30
+  gravity: 3
+  jumpForce: 12
+  maxJumps: 3
+  maxHealth: 5
+  maxShield: 0

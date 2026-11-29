@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33850f006e3908c42adb125f7f96120e, type: 3}
+  m_Name: Warrior
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerArchetype
+  archetypeId: warrior
+  archetypeName: GUERRERO
+  description: 
+  rarity: 2
+  rubyPrice: 15
+  unlockedByDefault: 0
+  classNameColor: {r: 1, g: 0.023584902, b: 0.8534953, a: 1}
+  classIcon: {fileID: 0}
+  moveSpeed: 5
+  acceleration: 30
+  deceleration: 40
+  gravity: 3
+  jumpForce: 12
+  maxJumps: 1
+  maxHealth: 8
+  maxShield: 1
