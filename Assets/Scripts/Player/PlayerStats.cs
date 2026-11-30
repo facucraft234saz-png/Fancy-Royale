@@ -1,65 +1,42 @@
 
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerStats : MonoBehaviour
 {
     [Header("CLASS DATABASE")]
-    [Tooltip("Base de datos que contiene todas las clases del juego. " +
-             "Se utiliza para recuperar la clase guardada en el menú principal.")]
     [SerializeField] private PlayerArchetypeDatabase archetypeDatabase;
 
     [Header("FALLBACK CLASS")]
-    [Tooltip("Clase alternativa que se utilizará si no se encuentra " +
-             "la clase guardada. Por ejemplo: Human.")]
     [SerializeField] private PlayerArchetype fallbackArchetype;
 
     [Header("CURRENT CLASS")]
-    [Tooltip("Arquetipo que está utilizando actualmente el jugador. " +
-             "Se asigna automáticamente al iniciar Gameplay.")]
     [SerializeField] private PlayerArchetype playerArchetype;
 
     [Header("CURRENT STATS")]
-    [Tooltip("Velocidad horizontal actual del jugador.")]
     [SerializeField] private float moveSpeed;
-
-    [Tooltip("Rapidez con la que alcanza su velocidad de movimiento.")]
     [SerializeField] private float acceleration;
-
-    [Tooltip("Rapidez con la que se detiene cuando deja de moverse.")]
     [SerializeField] private float deceleration;
-
-    [Tooltip("Gravedad aplicada al Rigidbody2D.")]
     [SerializeField] private float gravity;
-
-    [Tooltip("Fuerza vertical de salto.")]
     [SerializeField] private float jumpForce;
 
-    [Tooltip("Cantidad máxima de saltos.")]
     [SerializeField] private int maxJumps;
-
-    [Tooltip("Vida máxima del personaje.")]
     [SerializeField] private int maxHealth;
-
-    [Tooltip("Escudo máximo del personaje.")]
     [SerializeField] private int maxShield;
 
     [Header("CURRENT VITALS")]
-    [Tooltip("Vida actual del personaje.")]
     [SerializeField] private int currentHealth;
-
-    [Tooltip("Escudo actual del personaje.")]
     [SerializeField] private int currentShield;
 
     [Header("EQUIPPED MODIFIERS")]
-    [Tooltip("Modificadores de estadísticas que afectan al personaje. " +
-             "Puedes añadir aquí mejoras, objetos o efectos.")]
     [SerializeField]
     private List<PlayerStatModifier> activeModifiers =
         new List<PlayerStatModifier>();
 
-    // Propiedades de lectura para que otros scripts
-    // puedan consultar las estadísticas sin modificarlas directamente.
+    // Avisa a la interfaz cuando cambian la vida o el escudo.
+    public event Action OnVitalsChanged;
+
     public PlayerArchetype Archetype => playerArchetype;
 
     public float MoveSpeed => moveSpeed;
@@ -75,11 +52,12 @@ public class PlayerStats : MonoBehaviour
     public int CurrentHealth => currentHealth;
     public int CurrentShield => currentShield;
 
+    public bool IsDead => currentHealth <= 0;
+
     private const string CLASS_KEY = "Player_Class_ID";
 
     private void Awake()
     {
-        // Primero intentamos recuperar la clase guardada.
         LoadSavedArchetype();
 
         if (playerArchetype == null)
@@ -93,19 +71,19 @@ public class PlayerStats : MonoBehaviour
             return;
         }
 
-        // Calculamos las estadísticas iniciales.
         RecalculateStats();
 
-        // Al comenzar la partida, la vida y el escudo
-        // se establecen en sus valores máximos.
+        // Al comenzar una partida, empieza con sus máximos.
         currentHealth = maxHealth;
         currentShield = maxShield;
+
+        NotifyVitalsChanged();
 
         Debug.Log(
             "ESTADÍSTICAS CARGADAS: " +
             playerArchetype.archetypeName +
-            " | VELOCIDAD: " + moveSpeed +
-            " | SALTO: " + jumpForce
+            " | VIDA: " + currentHealth + "/" + maxHealth +
+            " | ESCUDO: " + currentShield + "/" + maxShield
         );
     }
 
@@ -147,8 +125,6 @@ public class PlayerStats : MonoBehaviour
             }
         }
 
-        // Si no se pudo recuperar la clase guardada,
-        // utilizamos la clase alternativa.
         if (fallbackArchetype != null)
         {
             playerArchetype = fallbackArchetype;
@@ -240,9 +216,11 @@ public class PlayerStats : MonoBehaviour
         maxShield = Mathf.Max(0,
             playerArchetype.maxShield + shieldAdd);
 
-        // MANTENER VITALES DENTRO DE LOS LÍMITES
+        // Si un máximo disminuye, los valores actuales no pueden superarlo.
         currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
         currentShield = Mathf.Clamp(currentShield, 0, maxShield);
+
+        NotifyVitalsChanged();
     }
 
     // =====================================
@@ -258,7 +236,6 @@ public class PlayerStats : MonoBehaviour
             return;
 
         activeModifiers.Add(modifier);
-
         RecalculateStats();
 
         Debug.Log("MODIFICADOR EQUIPADO: " + modifier.name);
@@ -287,11 +264,12 @@ public class PlayerStats : MonoBehaviour
 
     public void TakeDamage(int damage)
     {
-        if (damage <= 0)
+        if (damage <= 0 || IsDead)
             return;
 
         int remainingDamage = damage;
 
+        // Primero recibe el daño el escudo.
         int shieldDamage = Mathf.Min(
             currentShield,
             remainingDamage
@@ -300,19 +278,75 @@ public class PlayerStats : MonoBehaviour
         currentShield -= shieldDamage;
         remainingDamage -= shieldDamage;
 
+        // El daño restante afecta a la vida.
         currentHealth = Mathf.Max(
             0,
             currentHealth - remainingDamage
         );
 
+        NotifyVitalsChanged();
+
         Debug.Log(
-            "VIDA: " + currentHealth +
-            " | ESCUDO: " + currentShield
+            "VIDA: " + currentHealth + "/" + maxHealth +
+            " | ESCUDO: " + currentShield + "/" + maxShield
         );
 
-        if (currentHealth <= 0)
+        if (IsDead)
         {
             Debug.Log("EL JUGADOR HA MUERTO.");
         }
+    }
+
+    // =====================================
+    // RECUPERAR VIDA
+    // =====================================
+
+    public void Heal(int amount)
+    {
+        if (amount <= 0 || IsDead)
+            return;
+
+        currentHealth = Mathf.Min(
+            maxHealth,
+            currentHealth + amount
+        );
+
+        NotifyVitalsChanged();
+
+        Debug.Log(
+            "VIDA RESTAURADA: " +
+            currentHealth + "/" + maxHealth
+        );
+    }
+
+    // =====================================
+    // RECUPERAR ESCUDO
+    // =====================================
+
+    public void RestoreShield(int amount)
+    {
+        if (amount <= 0 || IsDead)
+            return;
+
+        currentShield = Mathf.Min(
+            maxShield,
+            currentShield + amount
+        );
+
+        NotifyVitalsChanged();
+
+        Debug.Log(
+            "ESCUDO RESTAURADO: " +
+            currentShield + "/" + maxShield
+        );
+    }
+
+    // =====================================
+    // AVISAR A LA INTERFAZ
+    // =====================================
+
+    private void NotifyVitalsChanged()
+    {
+        OnVitalsChanged?.Invoke();
     }
 }
