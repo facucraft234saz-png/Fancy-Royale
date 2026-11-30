@@ -1,20 +1,19 @@
-
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerStats : MonoBehaviour
 {
-    [Header("CLASS DATABASE")]
+    [Header("BASE DE CLASES")]
     [SerializeField] private PlayerArchetypeDatabase archetypeDatabase;
 
-    [Header("FALLBACK CLASS")]
+    [Header("CLASE ALTERNATIVA")]
     [SerializeField] private PlayerArchetype fallbackArchetype;
 
-    [Header("CURRENT CLASS")]
+    [Header("CLASE ACTUAL")]
     [SerializeField] private PlayerArchetype playerArchetype;
 
-    [Header("CURRENT STATS")]
+    [Header("ATRIBUTOS ACTUALES")]
     [SerializeField] private float moveSpeed;
     [SerializeField] private float acceleration;
     [SerializeField] private float deceleration;
@@ -25,16 +24,15 @@ public class PlayerStats : MonoBehaviour
     [SerializeField] private int maxHealth;
     [SerializeField] private int maxShield;
 
-    [Header("CURRENT VITALS")]
+    [Header("VIDA Y ESCUDO ACTUALES")]
     [SerializeField] private int currentHealth;
     [SerializeField] private int currentShield;
 
-    [Header("EQUIPPED MODIFIERS")]
+    [Header("ITEMS EQUIPADOS")]
+    [Tooltip("Items que modifican actualmente los atributos del jugador.")]
     [SerializeField]
-    private List<PlayerStatModifier> activeModifiers =
-        new List<PlayerStatModifier>();
+    private List<PlayerItem> equippedItems = new List<PlayerItem>();
 
-    // Avisa a la interfaz cuando cambian la vida o el escudo.
     public event Action OnVitalsChanged;
 
     public PlayerArchetype Archetype => playerArchetype;
@@ -73,14 +71,13 @@ public class PlayerStats : MonoBehaviour
 
         RecalculateStats();
 
-        // Al comenzar una partida, empieza con sus máximos.
         currentHealth = maxHealth;
         currentShield = maxShield;
 
         NotifyVitalsChanged();
 
         Debug.Log(
-            "ESTADÍSTICAS CARGADAS: " +
+            "ESTADISTICAS CARGADAS: " +
             playerArchetype.archetypeName +
             " | VIDA: " + currentHealth + "/" + maxHealth +
             " | ESCUDO: " + currentShield + "/" + maxShield
@@ -145,78 +142,175 @@ public class PlayerStats : MonoBehaviour
         if (playerArchetype == null)
             return;
 
-        float speedAdd = 0;
-        float speedMultiplier = 1;
+        float speedAdd = 0f;
+        float speedPercent = 0f;
 
-        float accelerationAdd = 0;
-        float accelerationMultiplier = 1;
+        float accelerationAdd = 0f;
+        float accelerationPercent = 0f;
 
-        float decelerationAdd = 0;
-        float decelerationMultiplier = 1;
+        float decelerationAdd = 0f;
+        float decelerationPercent = 0f;
 
-        float gravityAdd = 0;
-        float gravityMultiplier = 1;
+        float gravityAdd = 0f;
+        float gravityPercent = 0f;
 
-        float jumpForceAdd = 0;
-        float jumpForceMultiplier = 1;
+        float jumpForceAdd = 0f;
+        float jumpForcePercent = 0f;
 
         int jumpsAdd = 0;
         int healthAdd = 0;
         int shieldAdd = 0;
 
-        foreach (PlayerStatModifier modifier in activeModifiers)
+        // =================================
+        // LEER MEJORAS DE LOS ITEMS
+        // =================================
+
+        foreach (PlayerItem item in equippedItems)
         {
-            if (modifier == null)
+            if (item == null || item.Upgrades == null)
                 continue;
 
-            speedAdd += modifier.moveSpeedAdd;
-            speedMultiplier *= modifier.moveSpeedMultiplier;
+            foreach (PlayerItemUpgrade upgrade in item.Upgrades)
+            {
+                if (upgrade == null)
+                    continue;
 
-            accelerationAdd += modifier.accelerationAdd;
-            accelerationMultiplier *= modifier.accelerationMultiplier;
+                // Nunca aceptar cantidades negativas.
+                float amount = Mathf.Max(0f, upgrade.amount);
 
-            decelerationAdd += modifier.decelerationAdd;
-            decelerationMultiplier *= modifier.decelerationMultiplier;
+                if (amount <= 0f)
+                    continue;
 
-            gravityAdd += modifier.gravityAdd;
-            gravityMultiplier *= modifier.gravityMultiplier;
+                bool isPercentage =
+                    upgrade.valueType == PlayerItemValueType.Porcentaje;
 
-            jumpForceAdd += modifier.jumpForceAdd;
-            jumpForceMultiplier *= modifier.jumpForceMultiplier;
+                // ---------------------------------
+                // ITEMS BASICOS
+                // ---------------------------------
 
-            jumpsAdd += modifier.maxJumpsAdd;
-            healthAdd += modifier.maxHealthAdd;
-            shieldAdd += modifier.maxShieldAdd;
+                if (item.ItemType == PlayerItemType.Basico)
+                {
+                    switch (upgrade.stat)
+                    {
+                        case PlayerItemStat.Velocidad:
+                            if (isPercentage)
+                                speedPercent += amount;
+                            else
+                                speedAdd += amount;
+                            break;
+
+                        case PlayerItemStat.Aceleracion:
+                            if (isPercentage)
+                                accelerationPercent += amount;
+                            else
+                                accelerationAdd += amount;
+                            break;
+
+                        case PlayerItemStat.Desaceleracion:
+                            if (isPercentage)
+                                decelerationPercent += amount;
+                            else
+                                decelerationAdd += amount;
+                            break;
+
+                        case PlayerItemStat.Gravedad:
+                            if (isPercentage)
+                                gravityPercent += amount;
+                            else
+                                gravityAdd += amount;
+                            break;
+
+                        case PlayerItemStat.FuerzaSalto:
+                            if (isPercentage)
+                                jumpForcePercent += amount;
+                            else
+                                jumpForceAdd += amount;
+                            break;
+
+                        case PlayerItemStat.SaltosMaximos:
+                            jumpsAdd += Mathf.CeilToInt(amount);
+                            break;
+                    }
+                }
+
+                // ---------------------------------
+                // ARMADURAS
+                // ---------------------------------
+
+                else if (item.ItemType == PlayerItemType.Armadura)
+                {
+                    switch (upgrade.stat)
+                    {
+                        case PlayerItemStat.VidaMaxima:
+                            healthAdd += Mathf.CeilToInt(amount);
+                            break;
+
+                        case PlayerItemStat.EscudoMaximo:
+                            shieldAdd += Mathf.CeilToInt(amount);
+                            break;
+                    }
+                }
+            }
         }
 
-        // MOVEMENT
-        moveSpeed = Mathf.Max(0.1f,
-            (playerArchetype.moveSpeed + speedAdd) * speedMultiplier);
+        // =================================
+        // MOVIMIENTO
+        // =================================
 
-        acceleration = Mathf.Max(0.1f,
-            (playerArchetype.acceleration + accelerationAdd) * accelerationMultiplier);
+        moveSpeed = CalculatePositiveStat(
+            playerArchetype.moveSpeed,
+            speedAdd,
+            speedPercent
+        );
 
-        deceleration = Mathf.Max(0.1f,
-            (playerArchetype.deceleration + decelerationAdd) * decelerationMultiplier);
+        acceleration = CalculatePositiveStat(
+            playerArchetype.acceleration,
+            accelerationAdd,
+            accelerationPercent
+        );
 
-        // PHYSICS
-        gravity = Mathf.Max(0.1f,
-            (playerArchetype.gravity + gravityAdd) * gravityMultiplier);
+        deceleration = CalculatePositiveStat(
+            playerArchetype.deceleration,
+            decelerationAdd,
+            decelerationPercent
+        );
 
-        jumpForce = Mathf.Max(0.1f,
-            (playerArchetype.jumpForce + jumpForceAdd) * jumpForceMultiplier);
+        // =================================
+        // FISICA
+        // =================================
 
-        // PLAYER
-        maxJumps = Mathf.Max(1,
-            playerArchetype.maxJumps + jumpsAdd);
+        gravity = CalculatePositiveStat(
+            playerArchetype.gravity,
+            gravityAdd,
+            gravityPercent
+        );
 
-        maxHealth = Mathf.Max(1,
-            playerArchetype.maxHealth + healthAdd);
+        jumpForce = CalculatePositiveStat(
+            playerArchetype.jumpForce,
+            jumpForceAdd,
+            jumpForcePercent
+        );
 
-        maxShield = Mathf.Max(0,
-            playerArchetype.maxShield + shieldAdd);
+        // =================================
+        // ATRIBUTOS ENTEROS
+        // =================================
 
-        // Si un máximo disminuye, los valores actuales no pueden superarlo.
+        maxJumps = Mathf.Max(
+            1,
+            playerArchetype.maxJumps + jumpsAdd
+        );
+
+        maxHealth = Mathf.Max(
+            1,
+            playerArchetype.maxHealth + healthAdd
+        );
+
+        maxShield = Mathf.Max(
+            0,
+            playerArchetype.maxShield + shieldAdd
+        );
+
+        // Evitar superar los nuevos máximos.
         currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
         currentShield = Mathf.Clamp(currentShield, 0, maxShield);
 
@@ -224,37 +318,55 @@ public class PlayerStats : MonoBehaviour
     }
 
     // =====================================
-    // EQUIPAR MODIFICADOR
+    // CALCULAR ATRIBUTO CON BONIFICACIONES
     // =====================================
 
-    public void EquipModifier(PlayerStatModifier modifier)
+    private float CalculatePositiveStat(
+        float baseValue,
+        float flatBonus,
+        float percentageBonus)
     {
-        if (modifier == null)
-            return;
+        float result = (baseValue + flatBonus) *
+                       (1f + percentageBonus / 100f);
 
-        if (activeModifiers.Contains(modifier))
-            return;
-
-        activeModifiers.Add(modifier);
-        RecalculateStats();
-
-        Debug.Log("MODIFICADOR EQUIPADO: " + modifier.name);
+        return Mathf.Max(0.1f, result);
     }
 
     // =====================================
-    // DESEQUIPAR MODIFICADOR
+    // EQUIPAR ITEM
     // =====================================
 
-    public void UnequipModifier(PlayerStatModifier modifier)
+    public void EquipItem(PlayerItem item)
     {
-        if (modifier == null)
+        if (item == null)
             return;
 
-        if (activeModifiers.Remove(modifier))
+        equippedItems.Add(item);
+
+        RecalculateStats();
+
+        Debug.Log(
+            "ITEM EQUIPADO: " + item.ItemName +
+            " | TIPO: " + item.ItemType
+        );
+    }
+
+    // =====================================
+    // DESEQUIPAR ITEM
+    // =====================================
+
+    public void UnequipItem(PlayerItem item)
+    {
+        if (item == null)
+            return;
+
+        if (equippedItems.Remove(item))
         {
             RecalculateStats();
 
-            Debug.Log("MODIFICADOR DESEQUIPADO: " + modifier.name);
+            Debug.Log(
+                "ITEM DESEQUIPADO: " + item.ItemName
+            );
         }
     }
 
@@ -269,7 +381,6 @@ public class PlayerStats : MonoBehaviour
 
         int remainingDamage = damage;
 
-        // Primero recibe el daño el escudo.
         int shieldDamage = Mathf.Min(
             currentShield,
             remainingDamage
@@ -278,7 +389,6 @@ public class PlayerStats : MonoBehaviour
         currentShield -= shieldDamage;
         remainingDamage -= shieldDamage;
 
-        // El daño restante afecta a la vida.
         currentHealth = Mathf.Max(
             0,
             currentHealth - remainingDamage
@@ -292,9 +402,7 @@ public class PlayerStats : MonoBehaviour
         );
 
         if (IsDead)
-        {
             Debug.Log("EL JUGADOR HA MUERTO.");
-        }
     }
 
     // =====================================
@@ -312,11 +420,6 @@ public class PlayerStats : MonoBehaviour
         );
 
         NotifyVitalsChanged();
-
-        Debug.Log(
-            "VIDA RESTAURADA: " +
-            currentHealth + "/" + maxHealth
-        );
     }
 
     // =====================================
@@ -334,15 +437,22 @@ public class PlayerStats : MonoBehaviour
         );
 
         NotifyVitalsChanged();
-
-        Debug.Log(
-            "ESCUDO RESTAURADO: " +
-            currentShield + "/" + maxShield
-        );
     }
 
     // =====================================
-    // AVISAR A LA INTERFAZ
+    // RESTAURAR VITALES AL MAXIMO
+    // =====================================
+
+    public void FillVitalsToMaximum()
+    {
+        currentHealth = maxHealth;
+        currentShield = maxShield;
+
+        NotifyVitalsChanged();
+    }
+
+    // =====================================
+    // ACTUALIZAR INTERFAZ
     // =====================================
 
     private void NotifyVitalsChanged()

@@ -485,7 +485,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: -3, z: 0}
-  m_LocalScale: {x: 12, y: 1, z: 1}
+  m_LocalScale: {x: 77.850006, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -1599,6 +1599,7 @@ GameObject:
   - component: {fileID: 1140245201}
   - component: {fileID: 1140245200}
   - component: {fileID: 1140245204}
+  - component: {fileID: 1140245205}
   m_Layer: 6
   m_Name: Player
   m_TagString: Player
@@ -1718,6 +1719,7 @@ MonoBehaviour:
   groundCheckRadius: 0.15
   isGrounded: 0
   jumpsRemaining: 0
+  lastMaxJumps: 0
 --- !u!114 &1140245201
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1743,7 +1745,7 @@ MonoBehaviour:
   maxShield: 0
   currentHealth: 0
   currentShield: 0
-  activeModifiers: []
+  equippedItems: []
 --- !u!70 &1140245202
 CapsuleCollider2D:
   m_ObjectHideFlags: 0
@@ -1831,6 +1833,22 @@ MonoBehaviour:
   levelText: {fileID: 686195813}
   experienceText: {fileID: 534391462}
   showDebugMessages: 1
+--- !u!114 &1140245205
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1140245196}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 257a2bda152ae1849a75362811742749, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerInventory
+  playerStats: {fileID: 1140245201}
+  startingItems:
+  - {fileID: 11400000, guid: d87c14211782cf5498489616106daf8b, type: 2}
+  items: []
 --- !u!1 &1264561535
 GameObject:
   m_ObjectHideFlags: 0
