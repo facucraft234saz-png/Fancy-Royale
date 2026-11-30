@@ -4,17 +4,18 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody2D))]
 public class PlayerController2D : MonoBehaviour
 {
-    [Header("REFERENCES")]
+    [Header("REFERENCIAS")]
     [SerializeField] private PlayerStats playerStats;
     [SerializeField] private Transform groundCheck;
 
-    [Header("GROUND DETECTION")]
+    [Header("DETECCION DEL SUELO")]
     [SerializeField] private LayerMask groundLayer;
     [SerializeField] private float groundCheckRadius = 0.15f;
 
     [Header("DEBUG")]
     [SerializeField] private bool isGrounded;
     [SerializeField] private int jumpsRemaining;
+    [SerializeField] private int lastMaxJumps;
 
     private Rigidbody2D rb;
 
@@ -36,7 +37,7 @@ public class PlayerController2D : MonoBehaviour
         if (playerStats == null || groundCheck == null)
         {
             Debug.LogError(
-                "PlayerStats o GroundCheck no asignados."
+                "PlayerController2D: PlayerStats o GroundCheck no asignados."
             );
 
             enabled = false;
@@ -45,23 +46,64 @@ public class PlayerController2D : MonoBehaviour
 
         rb.gravityScale = playerStats.Gravity;
 
-        jumpsRemaining = playerStats.MaxJumps;
+        // Inicializar la capacidad de saltos.
+        lastMaxJumps = playerStats.MaxJumps;
+        jumpsRemaining = lastMaxJumps;
 
         CheckGround();
-
         wasGrounded = isGrounded;
     }
 
     private void Update()
     {
+        if (playerStats == null)
+            return;
+
+        // Actualizar gravedad por si un item la modifica.
         rb.gravityScale = playerStats.Gravity;
     }
 
     private void FixedUpdate()
     {
-        CheckGround();
+        if (playerStats == null)
+            return;
 
+        CheckGround();
+        SynchronizeJumpCapacity();
         ApplyHorizontalMovement();
+    }
+
+    // =====================================
+    // SINCRONIZAR SALTOS MAXIMOS
+    // =====================================
+
+    private void SynchronizeJumpCapacity()
+    {
+        int currentMaxJumps = playerStats.MaxJumps;
+
+        if (currentMaxJumps > lastMaxJumps)
+        {
+            // Si aumenta el máximo, agregar la diferencia
+            // a los saltos que todavía tiene disponibles.
+            int increase = currentMaxJumps - lastMaxJumps;
+
+            jumpsRemaining += increase;
+
+            Debug.Log(
+                "AUMENTARON LOS SALTOS DISPONIBLES: +" +
+                increase
+            );
+        }
+        else if (currentMaxJumps < lastMaxJumps)
+        {
+            // Si disminuye el máximo, limitar los disponibles.
+            jumpsRemaining = Mathf.Min(
+                jumpsRemaining,
+                currentMaxJumps
+            );
+        }
+
+        lastMaxJumps = currentMaxJumps;
     }
 
     // =====================================
@@ -105,7 +147,7 @@ public class PlayerController2D : MonoBehaviour
     }
 
     // =====================================
-    // DETECCIÓN DEL SUELO
+    // DETECCION DEL SUELO
     // =====================================
 
     private void CheckGround()
@@ -127,18 +169,23 @@ public class PlayerController2D : MonoBehaviour
 
             mustLeaveGroundBeforeNextJump = false;
 
-            Debug.Log("SALTOS RECUPERADOS: " + jumpsRemaining);
+            Debug.Log(
+                "SALTOS RECUPERADOS: " + jumpsRemaining
+            );
         }
 
         wasGrounded = isGrounded;
     }
 
     // =====================================
-    // SALTO INSTANTÁNEO
+    // SALTO INSTANTANEO
     // =====================================
 
     public void Jump()
     {
+        if (playerStats == null)
+            return;
+
         if (jumpsRemaining <= 0)
             return;
 
