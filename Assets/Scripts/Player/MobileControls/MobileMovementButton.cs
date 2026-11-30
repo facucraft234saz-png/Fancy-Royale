@@ -7,16 +7,22 @@ public class MobileMovementButton : MonoBehaviour,
     IPointerUpHandler,
     IPointerExitHandler
 {
-    [Header("References")]
+    [Header("REFERENCIAS")]
     [SerializeField] private PlayerController2D player;
+    [SerializeField] private PauseManager pauseManager;
 
-    [Header("Direction")]
+    [Header("DIRECCIÓN")]
     [SerializeField] private float direction = 1f;
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        if (player != null)
-            player.SetHorizontalInput(direction);
+        if (player == null)
+            return;
+
+        if (pauseManager != null && pauseManager.IsPaused)
+            return;
+
+        player.SetHorizontalInput(direction);
     }
 
     public void OnPointerUp(PointerEventData eventData)
