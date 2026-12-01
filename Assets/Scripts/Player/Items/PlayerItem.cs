@@ -1,3 +1,4 @@
+
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -56,11 +57,22 @@ public class PlayerItem : ScriptableObject
     [SerializeField] private Color itemColor = Color.white;
 
     [Header("TIPO DE ITEM")]
-    [SerializeField] private PlayerItemType itemType = PlayerItemType.Basico;
+    [SerializeField]
+    private PlayerItemType itemType =
+        PlayerItemType.Basico;
+
+    [Header("STACK / ACUMULACION")]
+    [Tooltip("Permite recolectar varias copias de este item.")]
+    [SerializeField] private bool stackable = false;
+
+    [Min(1)]
+    [Tooltip("Cantidad máxima de copias que se pueden recolectar.")]
+    [SerializeField] private int maxStackCount = 1;
 
     [Header("MEJORAS DEL ITEM")]
     [SerializeField]
-    private List<PlayerItemUpgrade> upgrades = new List<PlayerItemUpgrade>();
+    private List<PlayerItemUpgrade> upgrades =
+        new List<PlayerItemUpgrade>();
 
     public string ItemName => itemName;
     public string Description => description;
@@ -69,8 +81,18 @@ public class PlayerItem : ScriptableObject
     public PlayerItemType ItemType => itemType;
     public IReadOnlyList<PlayerItemUpgrade> Upgrades => upgrades;
 
+    // Solo los items básicos pueden acumularse.
+    public bool IsStackable =>
+        itemType == PlayerItemType.Basico && stackable;
+
+    // Si no es stackeable, su máximo siempre será 1.
+    public int MaxStackCount =>
+        IsStackable ? Mathf.Max(1, maxStackCount) : 1;
+
     private void OnValidate()
     {
+        maxStackCount = Mathf.Max(1, maxStackCount);
+
         if (upgrades == null)
             return;
 
@@ -79,7 +101,6 @@ public class PlayerItem : ScriptableObject
             if (upgrade == null)
                 continue;
 
-            // Los items nunca pueden aplicar cantidades negativas.
             upgrade.amount = Mathf.Max(0f, upgrade.amount);
         }
     }
