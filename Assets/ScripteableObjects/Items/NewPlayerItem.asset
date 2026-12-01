@@ -17,7 +17,9 @@ MonoBehaviour:
   icon: {fileID: 0}
   itemColor: {r: 1, g: 0, b: 0, a: 1}
   itemType: 0
+  stackable: 1
+  maxStackCount: 5
   upgrades:
   - stat: 4
     valueType: 1
-    amount: 50
+    amount: 10

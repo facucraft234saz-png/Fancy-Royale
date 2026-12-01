@@ -14,20 +14,40 @@ public class BasicItemInventoryUI : MonoBehaviour
     [SerializeField] private GameObject itemButtonPrefab;
 
     [Header("INFORMACION DEL ITEM")]
+    [SerializeField] private TMP_Text itemName;
     [SerializeField] private TMP_Text itemDescription;
     [SerializeField] private Image selectedItemIcon;
+    [SerializeField] private TMP_Text stackText;
+
+    [Header("EQUIPAMIENTO")]
+    [SerializeField] private Button basicItemEquipButton;
+    [SerializeField] private TMP_Text equipButtonText;
+
+    [Header("COLORES DEL BOTON")]
+    [SerializeField] private Color equipColor = Color.green;
+    [SerializeField] private Color unequipColor = Color.red;
 
     [Header("MENSAJES")]
     [SerializeField]
-    private string emptyInventoryMessage =
-        "No tienes items basicos.";
+    private string emptyInventoryMessage = "No tienes items basicos.";
 
     private readonly List<GameObject> createdButtons =
         new List<GameObject>();
 
+    private PlayerItem selectedItem;
+
     private void OnEnable()
     {
+        if (playerInventory != null)
+            playerInventory.OnInventoryChanged += RefreshInventory;
+
         RefreshInventory();
+    }
+
+    private void OnDisable()
+    {
+        if (playerInventory != null)
+            playerInventory.OnInventoryChanged -= RefreshInventory;
     }
 
     // =====================================
@@ -49,33 +69,56 @@ public class BasicItemInventoryUI : MonoBehaviour
             return;
         }
 
-        // Ocultar información anterior.
-        ClearSelectedItem();
-
         IReadOnlyList<PlayerItem> items =
             playerInventory.Items;
 
+        HashSet<PlayerItem> alreadyDisplayed =
+            new HashSet<PlayerItem>();
+
         int basicItemsFound = 0;
 
-        foreach (PlayerItem item in items)
+        for (int i = 0; i < items.Count; i++)
         {
-            if (item == null)
+            PlayerItem item = items[i];
+
+            if (item == null ||
+                item.ItemType != PlayerItemType.Basico)
                 continue;
 
-            if (item.ItemType != PlayerItemType.Basico)
-                continue;
+            // Mostrar un solo icono por tipo de item stackeable.
+            if (item.IsStackable)
+            {
+                if (!alreadyDisplayed.Add(item))
+                    continue;
+            }
 
             CreateItemButton(item);
             basicItemsFound++;
         }
 
-        if (basicItemsFound == 0 && itemDescription != null)
+        if (basicItemsFound == 0)
         {
-            itemDescription.text = emptyInventoryMessage;
+            ClearSelectedItem();
+
+            if (itemDescription != null)
+                itemDescription.text = emptyInventoryMessage;
+
+            return;
+        }
+
+        // Conservar el item seleccionado.
+        if (selectedItem != null &&
+            playerInventory.HasItem(selectedItem))
+        {
+            ShowItemInformation(selectedItem);
+        }
+        else
+        {
+            ClearSelectedItem();
         }
 
         Debug.Log(
-            "INVENTARIO VISUAL ACTUALIZADO. ITEMS BASICOS: " +
+            "INVENTARIO VISUAL ACTUALIZADO. ICONOS: " +
             basicItemsFound
         );
     }
@@ -93,7 +136,8 @@ public class BasicItemInventoryUI : MonoBehaviour
 
         createdButtons.Add(buttonObject);
 
-        Button button = buttonObject.GetComponent<Button>();
+        Button button =
+            buttonObject.GetComponent<Button>();
 
         if (button == null)
         {
@@ -104,7 +148,7 @@ public class BasicItemInventoryUI : MonoBehaviour
             return;
         }
 
-        // Buscar la imagen del icono dentro del prefab.
+        // Buscar el icono.
         Image[] images =
             buttonObject.GetComponentsInChildren<Image>(true);
 
@@ -125,39 +169,126 @@ public class BasicItemInventoryUI : MonoBehaviour
             iconImage.enabled = item.Icon != null;
             iconImage.preserveAspect = true;
         }
-        else
-        {
-            Debug.LogWarning(
-                "ITEM BUTTON PREFAB: No se encontró una imagen " +
-                "hija para el icono."
-            );
-        }
 
-        // Color del botón según el item.
+        // Color del fondo.
         Image backgroundImage =
             buttonObject.GetComponent<Image>();
 
         if (backgroundImage != null)
             backgroundImage.color = item.ItemColor;
 
-        // Capturar el item correspondiente a este botón.
-        PlayerItem selectedItem = item;
+        // Actualizar contador del stack.
+        UpdateButtonStackText(buttonObject, item);
+
+        // Mostrar X si está desequipado.
+        UpdateButtonEquipmentMark(buttonObject, item);
+
+        // Seleccionar item.
+        PlayerItem capturedItem = item;
 
         button.onClick.RemoveAllListeners();
 
         button.onClick.AddListener(
-            () => ShowItemInformation(selectedItem)
+            () => ShowItemInformation(capturedItem)
         );
     }
 
     // =====================================
-    // MOSTRAR INFORMACION DEL ITEM
+    // CONTADOR DEL STACK
+    // =====================================
+
+    private void UpdateButtonStackText(
+        GameObject buttonObject,
+        PlayerItem item
+    )
+    {
+        Transform stackTransform =
+            buttonObject.transform.Find("StackCountText");
+
+        if (stackTransform == null)
+        {
+            if (item.IsStackable)
+            {
+                Debug.LogWarning(
+                    "Falta StackCountText en el prefab."
+                );
+            }
+
+            return;
+        }
+
+        TMP_Text countText =
+            stackTransform.GetComponent<TMP_Text>();
+
+        if (countText == null)
+            return;
+
+        bool showCount = item.IsStackable;
+
+        countText.gameObject.SetActive(showCount);
+
+        if (showCount)
+        {
+            int count =
+                playerInventory.GetItemCount(item);
+
+            countText.text = count.ToString();
+        }
+    }
+
+    // =====================================
+    // MARCA X DE DESEQUIPADO
+    // =====================================
+
+    private void UpdateButtonEquipmentMark(
+        GameObject buttonObject,
+        PlayerItem item
+    )
+    {
+        Transform markTransform =
+            buttonObject.transform.Find("UnequippedX");
+
+        if (markTransform == null)
+        {
+            Debug.LogWarning(
+                "Falta UnequippedX en el prefab BasicItemButton."
+            );
+
+            return;
+        }
+
+        // Para los stackeables se comprueba si
+        // todas sus copias están equipadas.
+        bool allEquipped =
+            playerInventory.AreAllCopiesEquipped(item);
+
+        bool showX = !allEquipped;
+
+        markTransform.gameObject.SetActive(showX);
+
+        TMP_Text markText =
+            markTransform.GetComponent<TMP_Text>();
+
+        if (markText != null)
+        {
+            markText.text = "X";
+            markText.color = Color.red;
+        }
+    }
+
+    // =====================================
+    // MOSTRAR INFORMACION
     // =====================================
 
     private void ShowItemInformation(PlayerItem item)
     {
-        if (item == null)
+        if (item == null || playerInventory == null)
             return;
+
+        selectedItem = item;
+
+        if (itemName != null)
+            itemName.text = item.ItemName;
 
         if (itemDescription != null)
             itemDescription.text = item.Description;
@@ -169,9 +300,105 @@ public class BasicItemInventoryUI : MonoBehaviour
             selectedItemIcon.preserveAspect = true;
         }
 
-        Debug.Log(
-            "ITEM SELECCIONADO: " + item.ItemName
+        UpdateStackText(item);
+
+        if (basicItemEquipButton != null)
+        {
+            basicItemEquipButton.gameObject.SetActive(true);
+        }
+
+        UpdateEquipButton();
+    }
+
+    // =====================================
+    // INFORMACION DEL STACK
+    // =====================================
+
+    private void UpdateStackText(PlayerItem item)
+    {
+        if (stackText == null || item == null)
+            return;
+
+        int currentCount =
+            playerInventory.GetItemCount(item);
+
+        int maxCount = item.MaxStackCount;
+
+        stackText.text =
+            "Stack: " + currentCount + "/" + maxCount;
+    }
+
+    // =====================================
+    // ACTUALIZAR BOTON EQUIPAR
+    // =====================================
+
+    private void UpdateEquipButton()
+    {
+        if (selectedItem == null ||
+            playerInventory == null)
+            return;
+
+        bool allEquipped =
+            playerInventory.AreAllCopiesEquipped(selectedItem);
+
+        // Todas equipadas = botón rojo DESEQUIPAR.
+        // Alguna desequipada = botón verde EQUIPAR.
+        bool canUnequip = allEquipped;
+
+        if (equipButtonText != null)
+        {
+            equipButtonText.text =
+                canUnequip ? "DESEQUIPAR" : "EQUIPAR";
+        }
+
+        if (basicItemEquipButton != null)
+        {
+            basicItemEquipButton.interactable = true;
+
+            Color targetColor =
+                canUnequip ? unequipColor : equipColor;
+
+            // Configurar también Color Tint del Button.
+            ColorBlock colors =
+                basicItemEquipButton.colors;
+
+            colors.normalColor = targetColor;
+            colors.highlightedColor = targetColor;
+            colors.pressedColor = targetColor;
+            colors.selectedColor = targetColor;
+            colors.disabledColor = targetColor;
+
+            basicItemEquipButton.colors = colors;
+
+            Image buttonImage =
+                basicItemEquipButton.GetComponent<Image>();
+
+            if (buttonImage != null)
+                buttonImage.color = targetColor;
+        }
+    }
+
+    // =====================================
+    // EQUIPAR / DESEQUIPAR
+    // =====================================
+
+    public void ToggleSelectedItemEquipment()
+    {
+        if (selectedItem == null ||
+            playerInventory == null)
+            return;
+
+        bool allEquipped =
+            playerInventory.AreAllCopiesEquipped(selectedItem);
+
+        // Si todas están equipadas, desequipar todas.
+        // Si no, equipar todas.
+        playerInventory.SetBasicItemEquipped(
+            selectedItem,
+            !allEquipped
         );
+
+        // El inventario se actualiza mediante OnInventoryChanged.
     }
 
     // =====================================
@@ -180,6 +407,11 @@ public class BasicItemInventoryUI : MonoBehaviour
 
     private void ClearSelectedItem()
     {
+        selectedItem = null;
+
+        if (itemName != null)
+            itemName.text = "";
+
         if (itemDescription != null)
             itemDescription.text = "";
 
@@ -188,6 +420,12 @@ public class BasicItemInventoryUI : MonoBehaviour
             selectedItemIcon.sprite = null;
             selectedItemIcon.enabled = false;
         }
+
+        if (stackText != null)
+            stackText.text = "";
+
+        if (basicItemEquipButton != null)
+            basicItemEquipButton.gameObject.SetActive(false);
     }
 
     // =====================================

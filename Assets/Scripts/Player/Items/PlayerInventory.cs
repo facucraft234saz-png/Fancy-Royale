@@ -1,4 +1,5 @@
 
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,18 +9,21 @@ public class PlayerInventory : MonoBehaviour
     [SerializeField] private PlayerStats playerStats;
 
     [Header("STARTING ITEMS")]
-    [Tooltip("Items que el jugador recibira al comenzar Gameplay.")]
     [SerializeField]
-    private List<PlayerItem> startingItems =
-        new List<PlayerItem>();
+    private List<PlayerItem> startingItems = new List<PlayerItem>();
 
     [Header("CURRENT INVENTORY")]
-    [Tooltip("Items que posee actualmente el jugador.")]
     [SerializeField]
-    private List<PlayerItem> items =
-        new List<PlayerItem>();
+    private List<PlayerItem> items = new List<PlayerItem>();
+
+    [Header("ITEM EQUIPMENT STATES")]
+    [Tooltip("True = equipado. False = desequipado.")]
+    [SerializeField]
+    private List<bool> equippedStates = new List<bool>();
 
     public IReadOnlyList<PlayerItem> Items => items;
+
+    public event Action OnInventoryChanged;
 
     private void Awake()
     {
@@ -29,8 +33,7 @@ public class PlayerInventory : MonoBehaviour
         if (playerStats == null)
         {
             Debug.LogError(
-                "PLAYER INVENTORY: No se encontro PlayerStats " +
-                "en el objeto Player."
+                "PLAYER INVENTORY: No se encontro PlayerStats."
             );
 
             enabled = false;
@@ -43,15 +46,11 @@ public class PlayerInventory : MonoBehaviour
             return;
 
         items.Clear();
+        equippedStates.Clear();
 
-        // Cargar los items configurados en el Inspector.
         foreach (PlayerItem item in startingItems)
-        {
             AddItem(item);
-        }
 
-        // Comenzar con las vitales llenas,
-        // incluyendo los aumentos de las armaduras.
         playerStats.FillVitalsToMaximum();
 
         Debug.Log(
@@ -63,32 +62,47 @@ public class PlayerInventory : MonoBehaviour
     // AGREGAR ITEM
     // =====================================
 
-    public void AddItem(PlayerItem item)
+    public bool AddItem(PlayerItem item)
     {
-        if (item == null)
-        {
-            Debug.LogWarning(
-                "No se puede agregar un item nulo."
-            );
+        if (item == null || playerStats == null)
+            return false;
 
-            return;
+        int currentCount = GetItemCount(item);
+
+        // Los items básicos respetan su máximo de stack.
+        if (item.ItemType == PlayerItemType.Basico)
+        {
+            if (currentCount >= item.MaxStackCount)
+            {
+                Debug.LogWarning(
+                    "MAXIMO ALCANZADO: " + item.ItemName +
+                    " (" + currentCount + "/" +
+                    item.MaxStackCount + ")"
+                );
+
+                return false;
+            }
         }
 
-        if (playerStats == null)
-            return;
-
         items.Add(item);
+        equippedStates.Add(true);
 
-        // Aplicar directamente los atributos del item.
+        // Cada copia aplica sus propias mejoras.
         playerStats.EquipItem(item);
 
+        OnInventoryChanged?.Invoke();
+
         Debug.Log(
-            "ITEM AGREGADO AL INVENTARIO: " + item.ItemName
+            "ITEM AGREGADO: " + item.ItemName +
+            " | STACK: " + (currentCount + 1) +
+            "/" + item.MaxStackCount
         );
+
+        return true;
     }
 
     // =====================================
-    // ELIMINAR ITEM
+    // ELIMINAR UNA COPIA DEL ITEM
     // =====================================
 
     public void RemoveItem(PlayerItem item)
@@ -96,19 +110,26 @@ public class PlayerInventory : MonoBehaviour
         if (item == null || playerStats == null)
             return;
 
-        // Elimina una sola copia del item.
-        if (!items.Remove(item))
+        int index = items.IndexOf(item);
+
+        if (index < 0)
             return;
 
-        playerStats.UnequipItem(item);
+        if (equippedStates[index])
+            playerStats.UnequipItem(item);
+
+        items.RemoveAt(index);
+        equippedStates.RemoveAt(index);
+
+        OnInventoryChanged?.Invoke();
 
         Debug.Log(
-            "ITEM ELIMINADO DEL INVENTARIO: " + item.ItemName
+            "ITEM ELIMINADO: " + item.ItemName
         );
     }
 
     // =====================================
-    // CONSULTAR INVENTARIO
+    // CONSULTAR CANTIDAD
     // =====================================
 
     public bool HasItem(PlayerItem item)
@@ -121,8 +142,103 @@ public class PlayerInventory : MonoBehaviour
         if (item == null)
             return 0;
 
-        return items.FindAll(
-            storedItem => storedItem == item
-        ).Count;
+        int count = 0;
+
+        foreach (PlayerItem storedItem in items)
+        {
+            if (storedItem == item)
+                count++;
+        }
+
+        return count;
+    }
+
+    public int GetEquippedItemCount(PlayerItem item)
+    {
+        if (item == null)
+            return 0;
+
+        int count = 0;
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i] == item &&
+                i < equippedStates.Count &&
+                equippedStates[i])
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    // =====================================
+    // CONSULTAR EQUIPAMIENTO
+    // =====================================
+
+    public bool IsItemEquippedAt(int index)
+    {
+        if (index < 0 || index >= equippedStates.Count)
+            return false;
+
+        return equippedStates[index];
+    }
+
+    // Devuelve true si todas las copias están equipadas.
+    public bool AreAllCopiesEquipped(PlayerItem item)
+    {
+        int total = GetItemCount(item);
+
+        if (total <= 0)
+            return false;
+
+        return GetEquippedItemCount(item) == total;
+    }
+
+    // =====================================
+    // EQUIPAR / DESEQUIPAR TODAS LAS COPIAS
+    // =====================================
+
+    public void SetBasicItemEquipped(
+        PlayerItem item,
+        bool equipped
+    )
+    {
+        if (playerStats == null || item == null)
+            return;
+
+        if (item.ItemType != PlayerItemType.Basico)
+            return;
+
+        bool changed = false;
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i] != item)
+                continue;
+
+            if (equippedStates[i] == equipped)
+                continue;
+
+            if (equipped)
+                playerStats.EquipItem(item);
+            else
+                playerStats.UnequipItem(item);
+
+            equippedStates[i] = equipped;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            Debug.Log(
+                (equipped ? "ITEMS EQUIPADOS: " : "ITEMS DESEQUIPADOS: ") +
+                item.ItemName +
+                " | CANTIDAD: " + GetItemCount(item)
+            );
+
+            OnInventoryChanged?.Invoke();
+        }
     }
 }

@@ -1,3 +1,4 @@
+
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
@@ -10,6 +11,8 @@ public class PlayerItemEditor : Editor
     private SerializedProperty icon;
     private SerializedProperty itemColor;
     private SerializedProperty itemType;
+    private SerializedProperty stackable;
+    private SerializedProperty maxStackCount;
     private SerializedProperty upgrades;
 
     private ReorderableList upgradeList;
@@ -37,6 +40,8 @@ public class PlayerItemEditor : Editor
         icon = serializedObject.FindProperty("icon");
         itemColor = serializedObject.FindProperty("itemColor");
         itemType = serializedObject.FindProperty("itemType");
+        stackable = serializedObject.FindProperty("stackable");
+        maxStackCount = serializedObject.FindProperty("maxStackCount");
         upgrades = serializedObject.FindProperty("upgrades");
 
         upgradeList = new ReorderableList(
@@ -78,8 +83,10 @@ public class PlayerItemEditor : Editor
             PlayerItemStat[] availableStats = GetAvailableStats();
 
             if (availableStats.Length > 0)
+            {
                 element.FindPropertyRelative("stat").enumValueIndex =
                     (int)availableStats[0];
+            }
         };
     }
 
@@ -94,8 +101,15 @@ public class PlayerItemEditor : Editor
             EditorStyles.boldLabel
         );
 
-        EditorGUILayout.PropertyField(itemName, new GUIContent("Nombre"));
-        EditorGUILayout.PropertyField(description, new GUIContent("Descripción"));
+        EditorGUILayout.PropertyField(
+            itemName,
+            new GUIContent("Nombre")
+        );
+
+        EditorGUILayout.PropertyField(
+            description,
+            new GUIContent("Descripción")
+        );
 
         EditorGUILayout.Space(10);
 
@@ -104,8 +118,15 @@ public class PlayerItemEditor : Editor
             EditorStyles.boldLabel
         );
 
-        EditorGUILayout.PropertyField(icon, new GUIContent("Icono"));
-        EditorGUILayout.PropertyField(itemColor, new GUIContent("Color"));
+        EditorGUILayout.PropertyField(
+            icon,
+            new GUIContent("Icono")
+        );
+
+        EditorGUILayout.PropertyField(
+            itemColor,
+            new GUIContent("Color")
+        );
 
         EditorGUILayout.Space(10);
 
@@ -127,22 +148,54 @@ public class PlayerItemEditor : Editor
         if (selectedType == PlayerItemType.Basico)
         {
             EditorGUILayout.HelpBox(
-                "Los items básicos pueden mejorar velocidad, " +
-                "aceleración, desaceleración, gravedad, fuerza de salto " +
-                "y saltos máximos. No pueden modificar vida ni escudo.",
+                "Los items básicos pueden mejorar atributos " +
+                "de movimiento y salto.",
                 MessageType.Info
             );
+
+            EditorGUILayout.Space(5);
+
+            EditorGUILayout.LabelField(
+                "STACK / ACUMULACIÓN",
+                EditorStyles.boldLabel
+            );
+
+            EditorGUILayout.PropertyField(
+                stackable,
+                new GUIContent("Stackeable")
+            );
+
+            if (stackable.boolValue)
+            {
+                EditorGUILayout.PropertyField(
+                    maxStackCount,
+                    new GUIContent("Máximo de copias")
+                );
+
+                maxStackCount.intValue = Mathf.Max(
+                    1,
+                    maxStackCount.intValue
+                );
+            }
+            else
+            {
+                EditorGUILayout.HelpBox(
+                    "Este item solo podrá recolectarse una vez.",
+                    MessageType.None
+                );
+            }
         }
         else
         {
             EditorGUILayout.HelpBox(
-                "Las armaduras solamente pueden aumentar la vida máxima " +
-                "y el escudo máximo.",
+                "Las armaduras solamente pueden aumentar " +
+                "la vida máxima y el escudo máximo. " +
+                "No utilizan acumulación.",
                 MessageType.Info
             );
         }
 
-        EditorGUILayout.Space(5);
+        EditorGUILayout.Space(8);
 
         upgradeList.DoLayoutList();
 
@@ -179,7 +232,6 @@ public class PlayerItemEditor : Editor
         float line = EditorGUIUtility.singleLineHeight;
         float spacing = 3f;
 
-        // Atributo
         Rect statRect = new Rect(
             rect.x,
             rect.y,
@@ -237,7 +289,6 @@ public class PlayerItemEditor : Editor
                 (int)PlayerItemValueType.CantidadFija;
         }
 
-        // Cantidad
         Rect amountRect = new Rect(
             rect.x,
             rect.y,
@@ -253,15 +304,6 @@ public class PlayerItemEditor : Editor
                 amount.floatValue
             )
         );
-
-        if (!supportsPercentage &&
-            (PlayerItemStat)stat.enumValueIndex != PlayerItemStat.SaltosMaximos &&
-            (PlayerItemStat)stat.enumValueIndex != PlayerItemStat.VidaMaxima &&
-            (PlayerItemStat)stat.enumValueIndex != PlayerItemStat.EscudoMaximo)
-        {
-            valueType.enumValueIndex =
-                (int)PlayerItemValueType.CantidadFija;
-        }
     }
 
     private PlayerItemStat[] GetAvailableStats()
